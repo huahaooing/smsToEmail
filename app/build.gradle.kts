@@ -15,6 +15,13 @@ val localProperties = Properties().apply {
 fun secret(key: String, fallback: String): String =
     localProperties.getProperty(key) ?: System.getenv(key) ?: fallback
 
+// 签名配置从 keystore.properties 读取（同样被 .gitignore 忽略）
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasKeystore = keystoreProperties.getProperty("storeFile") != null
+
 android {
     namespace = "com.huahao.smsmail"
     compileSdk = 34
@@ -52,6 +59,17 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -59,6 +77,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

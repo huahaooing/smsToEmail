@@ -57,6 +57,34 @@ MAIL_TO=your_account@qq.com
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### 生成可安装的正式包（签名 Release APK）
+
+```bash
+# 1. 准备签名密钥（只需一次，务必妥善保存，丢了就无法覆盖升级）
+keytool -genkeypair -v -keystore release-keystore.jks -alias smstoemail \
+  -keyalg RSA -keysize 2048 -validity 10000
+
+# 2. 在工程根目录新建 keystore.properties（已被 .gitignore 忽略）
+#    storeFile=release-keystore.jks
+#    storePassword=你的密码
+#    keyAlias=smstoemail
+#    keyPassword=你的密码
+
+# 3. 构建
+./gradlew assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk
+```
+
+缺少 `keystore.properties` 时会退化为未签名 APK（`app-release-unsigned.apk`），无法直接安装。
+
+安装到手机：
+
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+> debug 包与 release 包签名不同，若手机已装 debug 版，需先卸载：`adb uninstall com.huahao.smsmail`。
+
 ## 使用
 
 1. 打开 App，首次会申请「短信」权限，允许后自动执行一次发送。
