@@ -1,6 +1,7 @@
 package com.huahao.smsmail.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.huahao.smsmail.data.SendRecord
@@ -27,6 +28,10 @@ data class SmsMailUiState(
 )
 
 class SmsMailViewModel(application: Application) : AndroidViewModel(application) {
+
+    private companion object {
+        const val TAG = "SmsMailViewModel"
+    }
 
     private val store = SendRecordStore(application)
 
@@ -80,54 +85,61 @@ class SmsMailViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _state.update { it.copy(sending = true) }
 
-            val context = getApplication<Application>()
-            val items = withContext(Dispatchers.IO) { SmsReader.readLatest(context) }
+            try {
+                val context = getApplication<Application>()
+                val items = withContext(Dispatchers.IO) { SmsReader.readLatest(context) }
 
-            if (items.isEmpty()) {
-                _state.update { it.copy(sending = false, smsCount = 0) }
-                showMessage("未读取到短信，请确认手机中有短信记录")
-                return@launch
-            }
+                if (items.isEmpty()) {
+                    _state.update { it.copy(sending = false, smsCount = 0) }
+                    showMessage("未读取到短信，请确认手机中有短信记录")
+                    return@launch
+                }
 
-            val html = EmailBuilder.buildHtml(items)
-            val subject = EmailBuilder.buildSubject(items)
-            val result = MailSender.sendHtmlEmail(subject, html)
+                val html = EmailBuilder.buildHtml(items)
+                val subject = EmailBuilder.buildSubject(items)
+                val result = MailSender.sendHtmlEmail(subject, html)
 
-            val record = result.fold(
-                onSuccess = {
-                    SendRecord(
-                        seq = store.nextSeq(),
-                        sentAt = System.currentTimeMillis(),
-                        status = SendStatus.SUCCESS,
-                        detail = "已发送 ${items.size} 条短信至 ${MailSender.mailTo}"
-                    )
-                },
-                onFailure = { error ->
-                    SendRecord(
-                        seq = store.nextSeq(),
-                        sentAt = System.currentTimeMillis(),
-                        status = SendStatus.FAILED,
-                        detail = MailSender.describeError(error)
+                val record = result.fold(
+                    onSuccess = {
+                        SendRecord(
+                            seq = store.nextSeq(),
+                            sentAt = System.currentTimeMillis(),
+                            status = SendStatus.SUCCESS,
+                            detail = "已发送 ${items.size} 条短信至 ${MailSender.mailTo}"
+                        )
+                    },
+                    onFailure = { error ->
+                        SendRecord(
+                            seq = store.nextSeq(),
+                            sentAt = System.currentTimeMillis(),
+                            status = SendStatus.FAILED,
+                            detail = MailSender.describeError(error)
+                        )
+                    }
+                )
+
+                val records = withContext(Dispatchers.IO) { store.append(record) }
+
+                _state.update {
+                    it.copy(
+                        sending = false,
+                        smsCount = items.size,
+                        records = records
                     )
                 }
-            )
 
-            val records = withContext(Dispatchers.IO) { store.append(record) }
-
-            _state.update {
-                it.copy(
-                    sending = false,
-                    smsCount = items.size,
-                    records = records
+                showMessage(
+                    result.fold(
+                        onSuccess = { "已发送 ${items.size} 条短信至 ${MailSender.mailTo}" },
+                        onFailure = { MailSender.describeError(it) }
+                    )
                 )
+            } catch (error: Throwable) {
+                // 任何未预期异常都不允许冒泡到主线程导致崩溃
+                Log.e(TAG, "sendNow failed", error)
+                _state.update { it.copy(sending = false) }
+                showMessage("发送流程异常：${error.javaClass.simpleName}")
             }
-
-            showMessage(
-                result.fold(
-                    onSuccess = { "已发送 ${items.size} 条短信至 ${MailSender.mailTo}" },
-                    onFailure = { MailSender.describeError(it) }
-                )
-            )
         }
     }
 

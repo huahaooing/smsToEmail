@@ -28,10 +28,10 @@ android {
 
     defaultConfig {
         applicationId = "com.huahao.smsmail"
-        minSdk = 24
+        minSdk = 30
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         // ---- 邮件发送配置（值来自 local.properties / 环境变量，见根目录 local.properties.example） ----
         buildConfigField("String", "SMTP_HOST", "\"${secret("SMTP_HOST", "smtp.qq.com")}\"")
@@ -119,8 +119,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
+    // 注意：lifecycle 2.8.x 的 collectAsStateWithLifecycle 依赖 Compose 1.7+ 的
+    // LocalLifecycleOwner，与当前 Compose 1.6.8 不兼容，会抛
+    // "CompositionLocal LocalLifecycleOwner not present" 崩溃，故锁定 2.7.0。
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

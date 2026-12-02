@@ -13,6 +13,7 @@
 | 服务器 | `smtp.qq.com`（可在 `local.properties` 中改） |
 | 发件/收件 | 发件邮箱与收件邮箱均可配置，默认发给自己 |
 | 记录存储 | SharedPreferences + JSON，重启后保留（最多 100 条），点击行可查看详情/失败原因 |
+| 系统要求 | Android 11+（minSdk 30），targetSdk 34 |
 
 ## 权限
 
@@ -153,3 +154,18 @@ app/src/main/java/com/huahao/smsmail/
 - `READ_SMS` 属于敏感权限，Google Play 上架需特殊声明；本 App 定位为个人侧载使用。
 - 本仓库为公开仓库：**不要把 `local.properties` 提交上来**。若授权码曾经出现在提交历史里，请立刻到 QQ 邮箱重新生成授权码。
 - 授权码以明文形式编译进 APK 的 `BuildConfig`，任何人反编译安装包都能拿到。若要分发 APK，建议改为运行时输入或走服务端中转。
+
+## 版本记录
+
+### 1.1（versionCode 2）
+
+- **修复启动即崩溃**：`java.lang.IllegalStateException: CompositionLocal LocalLifecycleOwner not present`。
+  原因是 `androidx.lifecycle:lifecycle-runtime-compose:2.8.0` 的 `collectAsStateWithLifecycle()`
+  依赖 Compose 1.7+ 才提供的 `LocalLifecycleOwner`，而工程使用 Compose 1.6.8（受 Kotlin 1.9.24 限制），
+  导致该 CompositionLocal 无人提供。已将 lifecycle 相关依赖锁定到 **2.7.0**。
+- 最低系统版本提升至 **Android 11（API 30）**。
+- 短信读取与发送流程增加异常兜底：查询被系统拒绝、JavaMail 初始化失败等情况不再导致进程崩溃，转为在记录中显示失败原因。
+
+### 1.0（versionCode 1）
+
+- 首个版本：读取最近 10 条短信 → HTML 邮件 → QQ SMTP(SSL/465) 发送，单页展示发送记录。

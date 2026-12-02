@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
+import android.util.Log
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,6 +36,8 @@ data class SmsItem(
  */
 object SmsReader {
 
+    private const val TAG = "SmsReader"
+
     const val DEFAULT_LIMIT = 10
 
     fun hasReadSmsPermission(context: Context): Boolean =
@@ -45,11 +48,17 @@ object SmsReader {
 
     /**
      * 读取最近 [limit] 条短信，按时间倒序，序号从 1 开始。
-     * 无权限或查询失败时返回空列表。
+     * 无权限、查询被系统拒绝或数据异常时返回空列表，绝不向上抛异常。
      */
     fun readLatest(context: Context, limit: Int = DEFAULT_LIMIT): List<SmsItem> {
         if (!hasReadSmsPermission(context)) return emptyList()
 
+        return runCatching { queryLatest(context, limit) }
+            .onFailure { Log.w(TAG, "readLatest failed: ${it.javaClass.simpleName} ${it.message}") }
+            .getOrDefault(emptyList())
+    }
+
+    private fun queryLatest(context: Context, limit: Int): List<SmsItem> {
         val projection = arrayOf(
             Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY,
