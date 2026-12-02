@@ -1,0 +1,127 @@
+# 短信邮件备份（smsToEmail）
+
+一个单页面 Android App：读取手机最近 10 条短信 → 渲染成 HTML 邮件 → 通过 SMTP（QQ 邮箱，SSL/465）发送到指定邮箱，并在首页表格中展示发送记录（序号 / 发送日期时间 / 发送状态）。
+
+## 功能
+
+| 项目 | 说明 |
+|---|---|
+| 页面 | 只有一个页面：顶部邮件信息卡 + 发送记录表格（序号、发送日期时间、发送状态） |
+| 读取短信 | 通过 `Telephony.Sms.Inbox` 查询最近 10 条短信，按时间倒序，序号 1–10 |
+| 邮件内容 | 每条短信渲染为一个 HTML 卡片（序号徽标 + 号码 + 时间 + 正文），拼装成一封 HTML 邮件 |
+| 发送方式 | JavaMail（`com.sun.mail:android-mail`），SMTP over SSL，端口 465 |
+| 服务器 | `smtp.qq.com`（可在 `local.properties` 中改） |
+| 发件/收件 | 发件邮箱与收件邮箱均可配置，默认发给自己 |
+| 记录存储 | SharedPreferences + JSON，重启后保留（最多 100 条），点击行可查看详情/失败原因 |
+
+## 权限
+
+- `android.permission.READ_SMS`：读取短信（运行时申请）
+- `android.permission.INTERNET`：SMTP 发信
+
+## 配置（重要）
+
+**仓库里不含任何账号密码。** 邮件配置从工程根目录的 `local.properties` 读取（该文件已在 `.gitignore` 中，不会提交），也支持同名环境变量。
+
+首次使用：
+
+```bash
+cp local.properties.example local.properties
+```
+
+然后填写：
+
+```properties
+SMTP_HOST=smtp.qq.com
+SMTP_PORT=465
+SMTP_USER=your_account@qq.com
+SMTP_PASSWORD=your_smtp_auth_code   # QQ 邮箱 SMTP 授权码，不是登录密码
+MAIL_TO=your_account@qq.com
+```
+
+`app/build.gradle.kts` 会把它注入为 `BuildConfig` 常量（`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `MAIL_TO`），测试脚本也从同一份文件读取，两处配置天然一致。
+
+> 授权码获取：QQ 邮箱 → 设置 → 账户 → POP3/IMAP/SMTP 服务 → 生成授权码。
+
+## 构建
+
+```bash
+# 需要 JDK 17、Android SDK 34
+./gradlew assembleDebug
+# 产物：app/build/outputs/apk/debug/app-debug.apk
+```
+
+安装：
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## 使用
+
+1. 打开 App，首次会申请「短信」权限，允许后自动执行一次发送。
+2. 表格出现一条记录：`01 | 2026-12-02 14:50:12 | 成功`。
+3. 点击右上角刷新图标或底部按钮可再次发送。
+4. 点击任意记录行查看详情（成功条数 / 失败原因）。
+
+## 发信配置自检（装 App 前可先验证）
+
+发信链路的验证代码放在测试目录 `app/src/test/` 下，三种方式任选：
+
+**1. JVM 单元测试（推荐）**
+
+```bash
+# 离线用例：HTML 渲染、转义、配置完整性，不会发信
+./gradlew :app:testDebugUnitTest
+
+# 真实发信用例：用 10 条模拟短信走生产代码 MailSender 实际投递
+./gradlew :app:testDebugUnitTest -Dsmtp.verify=true
+```
+
+渲染结果会写到 `app/build/test-output/sample_email.html`，可直接用浏览器打开预览。
+
+**2. Python 脚本（不依赖 Gradle，最快验证账号）**
+
+```bash
+python app/src/test/resources/tools/verify_smtp.py
+# [4/5] 登录 your_account@qq.com ... 认证成功 (235)
+# [5/5] 发送成功 -> your_account@qq.com
+```
+
+测试相关文件：
+
+```
+app/src/test/
+├── java/com/huahao/smsmail/mail/
+│   ├── SimulatedSms.kt            # 10 条模拟短信（验证码/银行/快递/个人…）
+│   ├── EmailBuilderTest.kt        # 离线：HTML 渲染、转义、换行、空态
+│   └── SmtpVerificationTest.kt    # 配置检查 + 真实发信（默认跳过）
+└── resources/tools/verify_smtp.py # 独立脚本，便于快速排障
+```
+
+> 真实发信用例默认被 `Assume` 跳过，避免日常跑测给邮箱刷信；只有显式加 `-Dsmtp.verify=true` 才会真正投递。
+
+## 目录结构
+
+```
+app/src/main/java/com/huahao/smsmail/
+├── MainActivity.kt              # 单 Activity，权限申请 + Compose 入口
+├── data/
+│   ├── SmsReader.kt             # 读取最近 N 条短信
+│   └── SendRecordStore.kt       # 发送记录持久化
+├── mail/
+│   ├── EmailBuilder.kt          # 短信 → HTML 邮件
+│   └── MailSender.kt            # SMTP over SSL 发信 + 错误翻译
+└── ui/
+    ├── SmsMailViewModel.kt      # 状态与业务流程
+    ├── SmsMailScreen.kt         # 单页 UI（表格）
+    └── theme/                   # Material 3 主题
+```
+
+## 已知限制
+
+- 部分国产 ROM（MIUI / ColorOS 等）对 `READ_SMS` 有额外限制，需在系统「权限管理」中手动允许「短信」权限。
+- QQ 邮箱对发信频率有限制，短时间连续多次发送可能被拒绝（记录会显示失败原因「发送过于频繁」）。
+- `READ_SMS` 属于敏感权限，Google Play 上架需特殊声明；本 App 定位为个人侧载使用。
+- 本仓库为公开仓库：**不要把 `local.properties` 提交上来**。若授权码曾经出现在提交历史里，请立刻到 QQ 邮箱重新生成授权码。
+- 授权码以明文形式编译进 APK 的 `BuildConfig`，任何人反编译安装包都能拿到。若要分发 APK，建议改为运行时输入或走服务端中转。

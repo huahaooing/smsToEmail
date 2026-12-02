@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">短信邮件备份</string>
+    <string name="permission_sms_rationale">需要短信读取权限，才能整理最近 10 条短信并发送到邮箱</string>
+</resources>

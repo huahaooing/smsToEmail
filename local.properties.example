@@ -1,0 +1,15 @@
+## 复制本文件为 local.properties（该文件已被 .gitignore 忽略），填入你自己的值。
+# 不要提交真实的授权码到仓库。
+
+# Android SDK 路径（Android Studio 会自动写入）
+sdk.dir=/path/to/Android/sdk
+
+# ---- 邮件发送配置（App 与测试脚本共用）----
+SMTP_HOST=smtp.qq.com
+SMTP_PORT=465
+# 发件邮箱
+SMTP_USER=your_account@qq.com
+# QQ 邮箱 SMTP 授权码（不是登录密码）：QQ邮箱 → 设置 → 账户 → POP3/IMAP/SMTP 服务 → 生成授权码
+SMTP_PASSWORD=your_smtp_auth_code
+# 收件邮箱，留空则发给 SMTP_USER 自己
+MAIL_TO=your_account@qq.com
