@@ -8,7 +8,8 @@ SMTP 配置验证脚本
 
 同时会把渲染结果落盘为 HTML 文件，可直接用浏览器打开预览。
 
-配置来源：config/mail.properties（与 App 构建同源），可用同名环境变量覆盖。
+配置来源：config/mail.properties（入库，敏感项留空），本机值从
+config/mail.local.properties 叠加；也可用同名环境变量覆盖（优先级最高）。
 
 用法（在工程根目录执行）：
     python app/src/test/resources/tools/verify_smtp.py
@@ -40,14 +41,16 @@ def _read_properties(path):
 
 
 def load_mail_properties():
-    """读取 config/mail.properties（与 Gradle 同源）；兼容旧版 local.properties。"""
+    """读取 config/mail.properties 并叠加 config/mail.local.properties（与 Gradle 同源）。"""
     for base in [Path.cwd(), *Path(__file__).resolve().parents]:
-        for rel in ("config/mail.properties", "local.properties"):
-            candidate = base / rel
-            if candidate.is_file():
-                props = _read_properties(candidate)
-                if props.get("SMTP_USER"):
-                    return props
+        base_cfg = base / "config" / "mail.properties"
+        if not base_cfg.is_file():
+            continue
+        props = _read_properties(base_cfg)
+        local_cfg = base / "config" / "mail.local.properties"
+        if local_cfg.is_file():
+            props.update(_read_properties(local_cfg))
+        return props
     return {}
 
 
@@ -199,7 +202,7 @@ def main():
 
     if not SMTP_USER or not SMTP_PASSWORD:
         print("[FAIL] 未找到 SMTP 账号或授权码。")
-        print("       请在 config/mail.properties 中配置（参考 config/mail.properties.example）：")
+        print("       请在 config/mail.local.properties 中配置（参考 config/mail.properties.example）：")
         print("       SMTP_USER=you@qq.com")
         print("       SMTP_PASSWORD=<QQ邮箱授权码>")
         return 5

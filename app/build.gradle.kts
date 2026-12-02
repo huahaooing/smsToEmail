@@ -5,21 +5,28 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 邮件参数统一从 config/mail.properties 读取（该文件已被 .gitignore 忽略），
-// 支持同名环境变量覆盖（优先级最高），避免把 SMTP 授权码提交到仓库。
+// 邮件参数统一从 config/mail.properties（入库，敏感项留空）读取，
+// 再叠加 config/mail.local.properties（本机，已 gitignore）。
+// 优先级：同名环境变量 > mail.local.properties > mail.properties > 代码默认值。
 val mailConfigFile = rootProject.file("config/mail.properties")
+val mailLocalConfigFile = rootProject.file("config/mail.local.properties")
 val mailConfig = Properties().apply {
     // 必须用 UTF-8 Reader，否则中文（如主题前缀）会被按 ISO-8859-1 解码成乱码
-    if (mailConfigFile.exists()) mailConfigFile.reader(Charsets.UTF_8).use { load(it) }
+    listOf(mailConfigFile, mailLocalConfigFile).forEach { file ->
+        if (file.exists()) file.reader(Charsets.UTF_8).use { load(it) }
+    }
 }
 
-fun mail(key: String, fallback: String): String =
-    System.getenv(key) ?: mailConfig.getProperty(key) ?: fallback
+fun mail(key: String, fallback: String): String {
+    val fromEnv = System.getenv(key)?.takeIf { it.isNotBlank() }
+    val fromFile = mailConfig.getProperty(key)?.takeIf { it.isNotBlank() }
+    return fromEnv ?: fromFile ?: fallback
+}
 
-if (!mailConfigFile.exists()) {
+if (mail("SMTP_USER", "").isBlank() || mail("SMTP_PASSWORD", "").isBlank()) {
     logger.warn(
-        "[smsToEmail] 未找到 config/mail.properties，邮件参数将使用默认值（发件箱为空）。" +
-            "请复制 config/mail.properties.example 后填写。"
+        "[smsToEmail] 邮件账号或授权码为空，发信会失败。" +
+            "请填写 config/mail.local.properties（参考 config/mail.properties.example）或设置同名环境变量。"
     )
 }
 
