@@ -8,6 +8,8 @@ SMTP 配置验证脚本
 
 同时会把渲染结果落盘为 HTML 文件，可直接用浏览器打开预览。
 
+配置来源：config/mail.properties（与 App 构建同源），可用同名环境变量覆盖。
+
 用法（在工程根目录执行）：
     python app/src/test/resources/tools/verify_smtp.py
     python app/src/test/resources/tools/verify_smtp.py --out build/sample_email.html
@@ -26,37 +28,44 @@ from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
 
-def load_local_properties():
-    """从工程 local.properties 读取配置（与 Gradle 同源），不把授权码写进仓库。"""
-    candidates = [Path.cwd(), *Path(__file__).resolve().parents]
-    for base in candidates:
-        candidate = base / "local.properties"
-        if candidate.is_file():
-            props = {}
-            for line in candidate.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                props.setdefault(key.strip(), value.strip())
-            return props
+def _read_properties(path):
+    props = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        props.setdefault(key.strip(), value.strip())
+    return props
+
+
+def load_mail_properties():
+    """读取 config/mail.properties（与 Gradle 同源）；兼容旧版 local.properties。"""
+    for base in [Path.cwd(), *Path(__file__).resolve().parents]:
+        for rel in ("config/mail.properties", "local.properties"):
+            candidate = base / rel
+            if candidate.is_file():
+                props = _read_properties(candidate)
+                if props.get("SMTP_USER"):
+                    return props
     return {}
 
 
-_PROPS = load_local_properties()
+_PROPS = load_mail_properties()
 
 
 def cfg(key, fallback=""):
     return os.environ.get(key) or _PROPS.get(key) or fallback
 
 
-# ==== 与 App 的 buildConfigField 同源：local.properties 或环境变量 ====
+# ==== 与 App 的 buildConfigField 同源：config/mail.properties 或环境变量 ====
 SMTP_HOST = cfg("SMTP_HOST", "smtp.qq.com")
 SMTP_PORT = int(cfg("SMTP_PORT", "465"))
 SMTP_USER = cfg("SMTP_USER")
 SMTP_PASSWORD = cfg("SMTP_PASSWORD")
 MAIL_TO = cfg("MAIL_TO", SMTP_USER)
-# ==================================================================
+SUBJECT_PREFIX = cfg("MAIL_SUBJECT_PREFIX", "【短信备份】")
+# ==========================================================================
 
 TIME_FMT = "%Y-%m-%d %H:%M:%S"
 
@@ -101,7 +110,7 @@ def esc(text: str) -> str:
 
 def build_subject(items):
     latest = items[0]["date"] if items else datetime.now().strftime(TIME_FMT)
-    return f"【短信备份】最近 {len(items)} 条短信 · {latest}"
+    return f"{SUBJECT_PREFIX} 最近 {len(items)} 条短信 · {latest}"
 
 
 def build_html(items, generated_at):
@@ -190,7 +199,7 @@ def main():
 
     if not SMTP_USER or not SMTP_PASSWORD:
         print("[FAIL] 未找到 SMTP 账号或授权码。")
-        print("       请在工程根目录的 local.properties 中配置（参考 local.properties.example）：")
+        print("       请在 config/mail.properties 中配置（参考 config/mail.properties.example）：")
         print("       SMTP_USER=you@qq.com")
         print("       SMTP_PASSWORD=<QQ邮箱授权码>")
         return 5

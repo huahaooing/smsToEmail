@@ -22,27 +22,55 @@
 
 ## 配置（重要）
 
-**仓库里不含任何账号密码。** 邮件配置从工程根目录的 `local.properties` 读取（该文件已在 `.gitignore` 中，不会提交），也支持同名环境变量。
+邮件参数全部集中在 **`config/mail.properties`** 一个文件里，改配置不用动代码、也不用改构建脚本。
+
+**仓库里不含任何账号密码**：`config/mail.properties` 已在 `.gitignore` 中，仓库只保留模板 `config/mail.properties.example`。
 
 首次使用：
 
 ```bash
-cp local.properties.example local.properties
+cp config/mail.properties.example config/mail.properties
 ```
 
-然后填写：
+然后编辑 `config/mail.properties`：
 
 ```properties
+# SMTP 服务器与端口（QQ 邮箱使用 SSL / 465）
 SMTP_HOST=smtp.qq.com
 SMTP_PORT=465
+
+# 发件邮箱
 SMTP_USER=your_account@qq.com
-SMTP_PASSWORD=your_smtp_auth_code   # QQ 邮箱 SMTP 授权码，不是登录密码
+
+# QQ 邮箱 SMTP 授权码（不是登录密码）
+SMTP_PASSWORD=your_smtp_auth_code
+
+# 收件邮箱，留空则发给 SMTP_USER 自己
 MAIL_TO=your_account@qq.com
+
+# 邮件主题前缀
+MAIL_SUBJECT_PREFIX=【短信备份】
 ```
 
-`app/build.gradle.kts` 会把它注入为 `BuildConfig` 常量（`SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `MAIL_TO`），测试脚本也从同一份文件读取，两处配置天然一致。
+配置的流转路径：
+
+```
+config/mail.properties
+        │  （构建时读取，同名环境变量优先级最高）
+        ▼
+app/build.gradle.kts  →  buildConfigField  →  BuildConfig.SMTP_* / MAIL_TO / MAIL_SUBJECT_PREFIX
+        │                                              │
+        │                                              ├─ MailSender   发信
+        │                                              └─ EmailBuilder 邮件主题
+        ▼
+app/src/test/resources/tools/verify_smtp.py（同源读取，可直接跑脚本验证）
+```
+
+文件缺失时构建不会失败，只在日志里打印警告，邮件参数退化为空（App 内会显示「认证失败」）。可用环境变量 `SMTP_HOST` / `SMTP_USER` / `SMTP_PASSWORD` 等覆盖文件值，方便 CI。
 
 > 授权码获取：QQ 邮箱 → 设置 → 账户 → POP3/IMAP/SMTP 服务 → 生成授权码。
+>
+> 修改配置后需要重新构建 APK（配置在编译期注入 `BuildConfig`）。
 
 ## 构建
 

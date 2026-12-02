@@ -1,5 +1,6 @@
 package com.huahao.smsmail.mail
 
+import com.huahao.smsmail.BuildConfig
 import com.huahao.smsmail.data.SmsItem
 import com.huahao.smsmail.data.SmsItem.Companion.formatTime
 
@@ -11,7 +12,8 @@ object EmailBuilder {
 
     fun buildSubject(items: List<SmsItem>): String {
         val latest = items.firstOrNull()?.dateText ?: formatTime(System.currentTimeMillis())
-        return "【短信备份】最近 ${items.size} 条短信 · $latest"
+        val prefix = BuildConfig.MAIL_SUBJECT_PREFIX.ifBlank { "【短信备份】" }
+        return "$prefix 最近 ${items.size} 条短信 · $latest"
     }
 
     fun buildHtml(items: List<SmsItem>, generatedAt: Long = System.currentTimeMillis()): String {

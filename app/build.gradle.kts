@@ -5,15 +5,23 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 邮件账号等敏感配置从 local.properties（已被 .gitignore 忽略）或环境变量读取，
-// 避免把 SMTP 授权码提交到仓库。
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
+// 邮件参数统一从 config/mail.properties 读取（该文件已被 .gitignore 忽略），
+// 支持同名环境变量覆盖（优先级最高），避免把 SMTP 授权码提交到仓库。
+val mailConfigFile = rootProject.file("config/mail.properties")
+val mailConfig = Properties().apply {
+    // 必须用 UTF-8 Reader，否则中文（如主题前缀）会被按 ISO-8859-1 解码成乱码
+    if (mailConfigFile.exists()) mailConfigFile.reader(Charsets.UTF_8).use { load(it) }
 }
 
-fun secret(key: String, fallback: String): String =
-    localProperties.getProperty(key) ?: System.getenv(key) ?: fallback
+fun mail(key: String, fallback: String): String =
+    System.getenv(key) ?: mailConfig.getProperty(key) ?: fallback
+
+if (!mailConfigFile.exists()) {
+    logger.warn(
+        "[smsToEmail] 未找到 config/mail.properties，邮件参数将使用默认值（发件箱为空）。" +
+            "请复制 config/mail.properties.example 后填写。"
+    )
+}
 
 // 签名配置从 keystore.properties 读取（同样被 .gitignore 忽略）
 val keystoreProperties = Properties().apply {
@@ -33,12 +41,13 @@ android {
         versionCode = 2
         versionName = "1.1"
 
-        // ---- 邮件发送配置（值来自 local.properties / 环境变量，见根目录 local.properties.example） ----
-        buildConfigField("String", "SMTP_HOST", "\"${secret("SMTP_HOST", "smtp.qq.com")}\"")
-        buildConfigField("int", "SMTP_PORT", secret("SMTP_PORT", "465"))
-        buildConfigField("String", "SMTP_USER", "\"${secret("SMTP_USER", "")}\"")
-        buildConfigField("String", "SMTP_PASSWORD", "\"${secret("SMTP_PASSWORD", "")}\"")
-        buildConfigField("String", "MAIL_TO", "\"${secret("MAIL_TO", secret("SMTP_USER", ""))}\"")
+        // ---- 邮件发送配置（来自 config/mail.properties，见 config/mail.properties.example） ----
+        buildConfigField("String", "SMTP_HOST", "\"${mail("SMTP_HOST", "smtp.qq.com")}\"")
+        buildConfigField("int", "SMTP_PORT", mail("SMTP_PORT", "465"))
+        buildConfigField("String", "SMTP_USER", "\"${mail("SMTP_USER", "")}\"")
+        buildConfigField("String", "SMTP_PASSWORD", "\"${mail("SMTP_PASSWORD", "")}\"")
+        buildConfigField("String", "MAIL_TO", "\"${mail("MAIL_TO", mail("SMTP_USER", ""))}\"")
+        buildConfigField("String", "MAIL_SUBJECT_PREFIX", "\"${mail("MAIL_SUBJECT_PREFIX", "【短信备份】")}\"")
     }
 
     buildFeatures {

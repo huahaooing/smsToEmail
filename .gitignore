@@ -12,5 +12,6 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+config/mail.properties
 dist/
 .workbuddy-ai/
